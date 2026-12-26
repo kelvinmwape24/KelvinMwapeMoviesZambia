@@ -49,3 +49,9 @@ desktop.ini
 # Logs
 *.log
 logs/
+
+# Local auth secrets — never commit
+jwt_secret*
+.jwt_secret*
+application-local.properties
+application-local.yml
