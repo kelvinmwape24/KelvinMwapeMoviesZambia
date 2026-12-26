@@ -12,8 +12,14 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
 
         http
+            .csrf(csrf -> csrf.disable())
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/api/v1/health", "/actuator/health").permitAll()
+                .requestMatchers(
+                        "/api/v1/health",
+                        "/actuator/health",
+                        "/api/v1/auth/register",
+                        "/api/v1/auth/login"
+                ).permitAll()
                 .anyRequest().authenticated()
             );
 
