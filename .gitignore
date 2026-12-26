@@ -55,3 +55,9 @@ jwt_secret*
 .jwt_secret*
 application-local.properties
 application-local.yml
+
+# Local auth secrets — never commit
+jwt_secret*
+.jwt_secret*
+application-local.properties
+application-local.yml
