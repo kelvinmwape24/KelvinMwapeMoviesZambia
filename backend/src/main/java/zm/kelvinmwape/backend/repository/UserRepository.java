@@ -5,6 +5,8 @@ import java.util.UUID;
 
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import zm.kelvinmwape.backend.entity.User;
@@ -26,6 +28,16 @@ public interface UserRepository extends JpaRepository<User, UUID> {
      */
     @EntityGraph(attributePaths = "roles")
     Optional<User> findByUsernameIgnoreCase(String username);
+
+    /**
+     * Lookup by id, eagerly loading roles in the same query.
+     * Used by GET /users/me — without this, UserResponse.from() touches
+     * the LAZY roles collection after the session closes and throws
+     * LazyInitializationException (which surfaces as a 401 via /error).
+     */
+    @EntityGraph(attributePaths = "roles")
+    @Query("select u from User u where u.id = :id")
+    Optional<User> findWithRolesById(@Param("id") UUID id);
 
     /**
      * Email/username uniqueness checks for registration.
