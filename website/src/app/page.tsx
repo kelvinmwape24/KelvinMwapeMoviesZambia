@@ -17,7 +17,6 @@ const YEARS = Array.from({length:51},(_,i)=>String(2027-i));
 const MOVIE_GENRES = ["Action","Adventure","Animation","Crime","Drama","Fantasy","Comedy","Horror","Sci-Fi","Family","Documentary","Old"];
 const SERIES_GENRES = ["Drama","Comedy","Action","Crime","Reality","Documentary","Family"];
 const MUSIC_GENRES = ["Zambian","African","American","Gospel","Afrobeat","Amapiano","Hip Hop","R&B","Pop","Kalindula"];
-
 export default function Home(){
   const [items,setItems]=useState<Item[]>(DEMO);
   const [view,setView]=useState<"home"|"movie"|"series"|"music">("home");
@@ -39,7 +38,11 @@ export default function Home(){
 
   const sidebar=useMemo(()=>[...items].sort((a,b)=>b.id-a.id).slice(0,5),[items]);
   const onLogoTap=()=>{const n=taps+1;setTaps(n);if(n>=5){setShowLogin(true);setTaps(0);}setTimeout(()=>setTaps(0),2000);};
-  const login=()=>{if(pass==="kelvin123"){setIsAdmin(true);setShowLogin(false);alert("Welcome Admin");}else alert("Wrong password");};
+  const login=async()=>{
+    const res = await fetch("/api/admin/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password:pass})});
+    if(res.ok){ setIsAdmin(true); setShowLogin(false); setPass(""); }
+    else { const d=await res.json().catch(()=>({})); alert(d.error||"Wrong password"); }
+  };
   const addItem=()=>{if(!file) return alert("Choose file"); const url=URL.createObjectURL(file); const cover=coverFile?URL.createObjectURL(coverFile):""; setItems([{id:Date.now(),title:title||file.name,type,year,rating:"-",quality:type==="music"&&musicKind==="mp3"?"320kbps":"HD",genre,region:type==="music"?region:"",musicKind:type==="music"?musicKind:undefined,url,name:file.name,cover,date:new Date().toLocaleDateString()},...items]); setTitle("");setFile(null);setCoverFile(null); alert("Saved");};
   const go=(v:any)=>{setView(v); setGenreFilter("All"); setMusicTab("all"); setSelected(null); window.scrollTo({top:0,behavior:"smooth"});};
   const pageTitle = view==="home"?"Recently Added":view==="movie"?"Movie":view==="series"?"Series":"Music";
@@ -65,17 +68,14 @@ export default function Home(){
 
     <div style={{maxWidth:1180,margin:"14px auto",padding:"0 16px"}}><div style={{background:"#fff",borderRadius:12,padding:12,boxShadow:"0 6px 20px rgba(0,0,0,0.08)",display:"flex",gap:8,flexWrap:"wrap"}}><input value={q} onChange={e=>setQ(e.target.value)} placeholder="🔍 Search..." style={{flex:1,minWidth:200,padding:12,border:"2px solid #D9E2EC",borderRadius:8}} /><select value={yearFilter} onChange={e=>setYearFilter(e.target.value)} style={{padding:11,borderRadius:8}}><option value="all">All Years 1977-2027</option>{YEARS.map(y=><option key={y}>{y}</option>)}</select></div></div>
 
-    {showLogin && !isAdmin && <div style={{maxWidth:1180,margin:"0 auto",padding:"0 16px"}}><div style={{background:"#fff",padding:16,borderRadius:12}}><b>🔒 Hidden Admin Login</b><br/><input type="password" value={pass} onChange={e=>setPass(e.target.value)} placeholder="kelvin123" style={{padding:11,marginTop:8,width:280,borderRadius:8}} /><button onClick={login} style={{marginLeft:8,padding:"11px 18px",background:"#005FCC",color:"#fff",border:0,borderRadius:8,fontWeight:800}}>Login</button></div></div>}
+    {showLogin && !isAdmin && <div style={{maxWidth:1180,margin:"0 auto",padding:"0 16px"}}><div style={{background:"#fff",padding:16,borderRadius:12}}><b>🔒 Login</b><br/><input type="password" value={pass} onChange={e=>setPass(e.target.value)} placeholder="Password" style={{padding:11,marginTop:8,width:280,borderRadius:8}} /><button onClick={login} style={{marginLeft:8,padding:"11px 18px",background:"#005FCC",color:"#fff",border:0,borderRadius:8,fontWeight:800}}>Login</button></div></div>}
     {isAdmin && <div style={{maxWidth:1180,margin:"12px auto",padding:"0 16px"}}><div style={{background:"#fff",padding:16,borderRadius:12}}><b>Admin — Upload From PC</b><div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:8}}><input value={title} onChange={e=>setTitle(e.target.value)} placeholder="Title" style={{padding:11,flex:1}} /><select value={type} onChange={e=>{setType(e.target.value as any); if(e.target.value==="music")setGenre("Afrobeat"); if(e.target.value==="movie")setGenre("Action");}} style={{padding:11}}><option value="movie">🎬 Movie</option><option value="series">📺 Series</option><option value="music">🎧 Music</option></select>{type==="music" && <select value={musicKind} onChange={e=>setMusicKind(e.target.value as any)} style={{padding:11}}><option value="video">🎵 Music Video</option><option value="mp3">🎧 Audio MP3</option></select>}{type==="music" && <select value={region} onChange={e=>setRegion(e.target.value)} style={{padding:11}}><option>Zambian</option><option>African</option><option>American</option></select>}<select value={year} onChange={e=>setYear(e.target.value)} style={{padding:11}}>{YEARS.map(y=><option key={y}>{y}</option>)}</select><select value={genre} onChange={e=>setGenre(e.target.value)} style={{padding:11}}>{(type==="movie"?MOVIE_GENRES:type==="series"?SERIES_GENRES:["Afrobeat","Gospel","Amapiano","Hip Hop","R&B","Pop","Kalindula"]).map(g=><option key={g}>{g}</option>)}</select></div><div style={{display:"flex",gap:8,marginTop:8,flexWrap:"wrap"}}><input type="file" accept="video/*,audio/*" onChange={e=>setFile(e.target.files?.[0]||null)} /><input type="file" accept="image/*" onChange={e=>setCoverFile(e.target.files?.[0]||null)} /></div><button onClick={addItem} style={{marginTop:10,padding:"12px 22px",background:"#005FCC",color:"#fff",border:0,borderRadius:8,fontWeight:800}}>Save</button><button onClick={()=>setIsAdmin(false)} style={{marginLeft:8,padding:"12px 18px",borderRadius:8}}>Logout</button><p style={{fontSize:12}}>Only upload files you own / have permission for.</p></div></div>}
 
     <div style={{maxWidth:1180,margin:"0 auto",padding:"0 16px 30px",display:"flex",gap:16,alignItems:"flex-start",flexWrap:"wrap"}}>
       <div style={{flex:"1 1 640px",minWidth:300}}>
         <div style={{background:"#082A66",color:"#fff",textAlign:"center",padding:12,fontWeight:900,fontSize:18,borderRadius:"8px 8px 0 0"}}>{view==="music"?"Music":pageTitle}</div>
-
         {view==="music" && <div style={{background:"#fff",padding:12,display:"flex",gap:8,justifyContent:"center",border:"1px solid #D9E2EC"}}>{([["all","🎧 All Music"],["video","🎵 Music Videos"],["mp3","🎧 Audio MP3"]] as any).map(([v,label]:any)=><button key={v} onClick={()=>setMusicTab(v)} style={{padding:"9px 16px",borderRadius:20,border:musicTab===v?"2px solid #082A66":"1px solid #ccc",background:musicTab===v?"#082A66":"#fff",color:musicTab===v?"#fff":"#000",fontWeight:800}}>{label}</button>)}</div>}
-
         {view!=="home" && <div style={{background:"#fff",padding:12,display:"flex",flexWrap:"wrap",gap:8,justifyContent:"center",border:"1px solid #D9E2EC"}}>{["All",...genresForView].map(g=><button key={g} onClick={()=>setGenreFilter(g)} style={{padding:"7px 12px",borderRadius:6,border:genreFilter===g?"2px solid #082A66":"1px solid #000",background:genreFilter===g?"#082A66":"#fff",color:genreFilter===g?"#fff":"#000",fontWeight:700,fontSize:13}}>{g}</button>)}</div>}
-
         {selected ? <div style={{background:"#fff",padding:16,marginTop:12,borderRadius:12}}><button onClick={()=>setSelected(null)} style={{marginBottom:10}}>← Back</button><h2>{selected.title} ({selected.year})</h2><p>{selected.genre} {selected.region?`• ${selected.region} Music`:``} • {selected.quality} • ★ {selected.rating}/10 • {selected.date}</p>{selected.url && (selected.type==="music"&&selected.musicKind==="mp3"?<audio controls src={selected.url} style={{width:"100%"}}/>:<video controls src={selected.url} style={{width:"100%",maxHeight:380,background:"#000",borderRadius:10}}/>)}<div style={{display:"flex",gap:8,marginTop:12}}>{selected.url && <a href={selected.url} download={selected.name} style={{background:"#005FCC",color:"#fff",padding:"13px 22px",borderRadius:10,fontWeight:900,textDecoration:"none"}}>⬇ DOWNLOAD FREE</a>}</div></div> : (
         <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(160px,1fr))",gap:14,marginTop:14}}>
           {filtered.map(i=>(
@@ -85,9 +85,8 @@ export default function Home(){
             </div>
           ))}
         </div>)}
-        {filtered.length===0 && <p style={{background:"#fff",padding:18,borderRadius:10,marginTop:12}}>No items yet for this filter. Tap logo 5x → Login → Upload.</p>}
+        {filtered.length===0 && <p style={{background:"#fff",padding:18,borderRadius:10,marginTop:12}}>No items yet for this filter.</p>}
       </div>
-
       <aside style={{flex:"0 0 320px",width:"100%",maxWidth:360}}>
         <div style={{background:"#000",color:"#fff",padding:12,fontWeight:900,textAlign:"center"}}>🎧 {pageTitle} • Latest</div>
         {sidebar.filter(s=>currentType==="all"||s.type===currentType).map(s=>(
@@ -98,6 +97,6 @@ export default function Home(){
         ))}
       </aside>
     </div>
-    <footer style={{background:"#082A66",color:"#fff",padding:20,textAlign:"center"}}><b>KM Movies & Music</b> • KelvinMwape • Private Family Library • Tap logo 5x for Admin • © 2027</footer>
+    <footer style={{background:"#082A66",color:"#fff",padding:20,textAlign:"center"}}><b>KM Movies & Music</b> • KelvinMwape • Private Family Library • © 2027</footer>
   </div>);
 }
