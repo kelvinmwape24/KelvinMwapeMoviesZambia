@@ -1,5 +1,6 @@
 "use client";
-import { useState, useMemo } from "react";
+import { useState, useEffect, useMemo } from "react";
+import { supabase } from '../lib/supabase';
 
 type Item = { id:number; title:string; type:"movie"|"series"|"music"; musicKind?:"video"|"mp3"; year:string; rating:string; quality:string; genre:string; region:string; url:string; name:string; cover:string; date:string; };
 
@@ -19,6 +20,11 @@ const SERIES_GENRES = ["Drama","Comedy","Action","Crime","Reality","Documentary"
 const MUSIC_GENRES = ["Zambian","African","American","Gospel","Afrobeat","Amapiano","Hip Hop","R&B","Pop","Kalindula"];
 export default function Home(){
   const [items,setItems]=useState<Item[]>(DEMO);
+  useEffect(()=>{ (async()=>{
+    const {data} = await supabase.from('items').select('*').order('id',{ascending:false});
+    if(data && data.length>0){ setItems(data.map((r:any)=>({id:r.id,title:r.title,type:r.type,year:r.year,rating:r.rating,quality:r.quality,genre:r.genre,region:r.region||"",musicKind:r.musicKind,url:r.url,name:r.name,cover:r.cover,date:r.date}))); }
+  })(); },[]);
+  const deleteItem=async(id:number)=>{ if(!confirm("Delete this item?")) return; await supabase.from('items').delete().eq('id', id); setItems(items.filter(x=>x.id!==id)); if(selected && selected.id===id) setSelected(null); };
   const [view,setView]=useState<"home"|"movie"|"series"|"music">("home");
   const [musicTab,setMusicTab]=useState<"all"|"video"|"mp3">("all");
   const [q,setQ]=useState(""); const [genreFilter,setGenreFilter]=useState("All"); const [yearFilter,setYearFilter]=useState("all");
@@ -43,7 +49,27 @@ export default function Home(){
     if(res.ok){ setIsAdmin(true); setShowLogin(false); setPass(""); }
     else { const d=await res.json().catch(()=>({})); alert(d.error||"Wrong password"); }
   };
-  const addItem=()=>{if(!file) return alert("Choose file"); const url=URL.createObjectURL(file); const cover=coverFile?URL.createObjectURL(coverFile):""; setItems([{id:Date.now(),title:title||file.name,type,year,rating:"-",quality:type==="music"&&musicKind==="mp3"?"320kbps":"HD",genre,region:type==="music"?region:"",musicKind:type==="music"?musicKind:undefined,url,name:file.name,cover,date:new Date().toLocaleDateString()},...items]); setTitle("");setFile(null);setCoverFile(null); alert("Saved");};
+  const addItem=async()=>{
+    if(!file) return alert("Choose file");
+    let url=""; let cover="";
+    try{
+      const fname = Date.now()+"-"+file.name.replace(/[^a-zA-Z0-9.-]/g,"_");
+      const {error:upErr} = await supabase.storage.from('media').upload(fname, file);
+      if(upErr) throw upErr;
+      const {data:pub} = supabase.storage.from('media').getPublicUrl(fname); url = pub.publicUrl;
+      if(coverFile){
+        const cfname = "cover-"+Date.now()+"-"+coverFile.name.replace(/[^a-zA-Z0-9.-]/g,"_");
+        await supabase.storage.from('media').upload(cfname, coverFile);
+        cover = supabase.storage.from('media').getPublicUrl(cfname).data.publicUrl;
+      }
+      const newRow = {title:title||file.name, type, year, rating:"-", quality:type==="music"&&musicKind==="mp3"?"320kbps":"HD", genre, region:type==="music"?region:"", musicKind:type==="music"?musicKind:undefined, url, name:file.name, cover, date:new Date().toLocaleDateString()};
+      const {data, error} = await supabase.from('items').insert([newRow]).select().single();
+      if(error) throw error;
+      const saved = {...newRow, id:data.id};
+      setItems([saved, ...items]);
+      setTitle(""); setFile(null); setCoverFile(null); alert("Saved - now live for everyone!");
+    }catch(e:any){ alert("Upload failed: "+(e.message||e)); }
+  };
   const go=(v:any)=>{setView(v); setGenreFilter("All"); setMusicTab("all"); setSelected(null); window.scrollTo({top:0,behavior:"smooth"});};
   const pageTitle = view==="home"?"Recently Added":view==="movie"?"Movie":view==="series"?"Series":"Music";
 
@@ -76,12 +102,12 @@ export default function Home(){
         <div style={{background:"#082A66",color:"#fff",textAlign:"center",padding:12,fontWeight:900,fontSize:18,borderRadius:"8px 8px 0 0"}}>{view==="music"?"Music":pageTitle}</div>
         {view==="music" && <div style={{background:"#fff",padding:12,display:"flex",gap:8,justifyContent:"center",border:"1px solid #D9E2EC"}}>{([["all","🎧 All Music"],["video","🎵 Music Videos"],["mp3","🎧 Audio MP3"]] as any).map(([v,label]:any)=><button key={v} onClick={()=>setMusicTab(v)} style={{padding:"9px 16px",borderRadius:20,border:musicTab===v?"2px solid #082A66":"1px solid #ccc",background:musicTab===v?"#082A66":"#fff",color:musicTab===v?"#fff":"#000",fontWeight:800}}>{label}</button>)}</div>}
         {view!=="home" && <div style={{background:"#fff",padding:12,display:"flex",flexWrap:"wrap",gap:8,justifyContent:"center",border:"1px solid #D9E2EC"}}>{["All",...genresForView].map(g=><button key={g} onClick={()=>setGenreFilter(g)} style={{padding:"7px 12px",borderRadius:6,border:genreFilter===g?"2px solid #082A66":"1px solid #000",background:genreFilter===g?"#082A66":"#fff",color:genreFilter===g?"#fff":"#000",fontWeight:700,fontSize:13}}>{g}</button>)}</div>}
-        {selected ? <div style={{background:"#fff",padding:16,marginTop:12,borderRadius:12}}><button onClick={()=>setSelected(null)} style={{marginBottom:10}}>← Back</button><h2>{selected.title} ({selected.year})</h2><p>{selected.genre} {selected.region?`• ${selected.region} Music`:``} • {selected.quality} • ★ {selected.rating}/10 • {selected.date}</p>{selected.url && (selected.type==="music"&&selected.musicKind==="mp3"?<audio controls src={selected.url} style={{width:"100%"}}/>:<video controls src={selected.url} style={{width:"100%",maxHeight:380,background:"#000",borderRadius:10}}/>)}<div style={{display:"flex",gap:8,marginTop:12}}>{selected.url && <a href={selected.url} download={selected.name} style={{background:"#005FCC",color:"#fff",padding:"13px 22px",borderRadius:10,fontWeight:900,textDecoration:"none"}}>⬇ DOWNLOAD FREE</a>}</div></div> : (
+        {selected ? <div style={{background:"#fff",padding:16,marginTop:12,borderRadius:12}}><button onClick={()=>setSelected(null)} style={{marginBottom:10}}>← Back</button><h2>{selected.title} ({selected.year})</h2><p>{selected.genre} {selected.region?`• ${selected.region} Music`:``} • {selected.quality} • ★ {selected.rating}/10 • {selected.date}</p>{selected.url && (selected.type==="music"&&selected.musicKind==="mp3"?<audio controls src={selected.url} style={{width:"100%"}}/>:<video controls src={selected.url} style={{width:"100%",maxHeight:380,background:"#000",borderRadius:10}}/>)}<div style={{display:"flex",gap:8,marginTop:12}}>{isAdmin && <button onClick={()=>deleteItem(selected.id)} style={{background:"#D32F2F",color:"#fff",padding:"13px 18px",borderRadius:10,fontWeight:900,border:0}}>🗑 Delete This</button>}{selected.url && <a href={selected.url} download={selected.name} style={{background:"#005FCC",color:"#fff",padding:"13px 22px",borderRadius:10,fontWeight:900,textDecoration:"none"}}>⬇ DOWNLOAD FREE</a>}</div></div> : (
         <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(160px,1fr))",gap:14,marginTop:14}}>
           {filtered.map(i=>(
             <div key={i.id} onClick={()=>setSelected(i)} style={{background:"#fff",borderRadius:12,overflow:"hidden",cursor:"pointer",boxShadow:"0 4px 12px rgba(0,0,0,0.08)"}}>
               <div style={{aspectRatio:"2/3",background:i.cover?`url(${i.cover})`:"#082A66",backgroundSize:"cover",backgroundPosition:"center",position:"relative",display:"flex",alignItems:"center",justifyContent:"center",fontSize:48}}>{!i.cover && <span>{i.type==="music"?"🎧":"🎬"}</span>}<span style={{position:"absolute",top:8,left:8,background:"#FFC107",padding:"3px 7px",borderRadius:5,fontSize:11,fontWeight:900}}>★ {i.rating}/10</span>{i.type==="music" && <span style={{position:"absolute",bottom:8,left:8,background:"#fff",padding:"3px 7px",borderRadius:5,fontSize:11,fontWeight:800}}>{i.musicKind==="mp3"?"🎧 MP3":"🎵 VIDEO"}</span>}</div>
-              <div style={{padding:10}}><b style={{fontSize:14,display:"block"}}>{i.title} ({i.year})</b><span style={{fontSize:12,color:"#666"}}>📅 {i.date} • {i.region||i.genre}</span><br/><span style={{fontSize:11,background:"#082A66",color:"#fff",padding:"3px 7px",borderRadius:4,fontWeight:700}}>{i.type==="music"?(i.musicKind==="mp3"?"MP3":"MUSIC VIDEO"):i.type.toUpperCase()}</span></div>
+              <div style={{padding:10}}><b style={{fontSize:14,display:"block"}}>{i.title} ({i.year})</b><span style={{fontSize:12,color:"#666"}}>📅 {i.date} • {i.region||i.genre}</span><br/><span style={{fontSize:11,background:"#082A66",color:"#fff",padding:"3px 7px",borderRadius:4,fontWeight:700}}>{i.type==="music"?(i.musicKind==="mp3"?"MP3":"MUSIC VIDEO"):i.type.toUpperCase()}</span>{isAdmin && <button onClick={(e)=>{e.stopPropagation(); deleteItem(i.id);}} style={{marginTop:8,padding:"6px 10px",background:"#D32F2F",color:"#fff",border:0,borderRadius:6,fontWeight:800,fontSize:12}}>🗑 Delete</button>}</div>
             </div>
           ))}
         </div>)}
@@ -92,7 +118,7 @@ export default function Home(){
         {sidebar.filter(s=>currentType==="all"||s.type===currentType).map(s=>(
           <div key={s.id} onClick={()=>setSelected(s)} style={{display:"flex",gap:10,background:"#fff",padding:10,marginTop:8,borderRadius:10,cursor:"pointer"}}>
             <div style={{width:70,height:100,background:s.cover?`url(${s.cover})`:"#005FCC",backgroundSize:"cover",borderRadius:8,display:"flex",alignItems:"center",justifyContent:"center",fontSize:28,flexShrink:0}}>🎧</div>
-            <div><span style={{fontSize:11,background:"#000",color:"#fff",padding:"2px 6px",borderRadius:4}}>{s.type==="music"?(s.musicKind==="mp3"?"MP3":"MUSIC VIDEO"):s.type.toUpperCase()}</span><div style={{fontWeight:800,marginTop:4}}>{s.title} ({s.year})</div><div style={{fontSize:12,color:"#666"}}>📅 {s.date} • {s.region||s.genre}</div></div>
+            <div><span style={{fontSize:11,background:"#000",color:"#fff",padding:"2px 6px",borderRadius:4}}>{s.type==="music"?(s.musicKind==="mp3"?"MP3":"MUSIC VIDEO"):s.type.toUpperCase()}</span><div style={{fontWeight:800,marginTop:4}}>{s.title} ({s.year})</div><div style={{fontSize:12,color:"#666"}}>📅 {s.date} • {s.region||s.genre}</div>{isAdmin && <button onClick={(e)=>{e.stopPropagation(); deleteItem(s.id);}} style={{marginTop:6,padding:"5px 9px",background:"#D32F2F",color:"#fff",border:0,borderRadius:6,fontWeight:800,fontSize:11}}>🗑 Delete</button>}</div>
           </div>
         ))}
       </aside>
